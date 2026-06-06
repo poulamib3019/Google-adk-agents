@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json.schemastore.org/mcp.json",
+  "_comment": "Recommended MCP servers for this workspace. Run `claude mcp install` to enable. See docs/DEVELOPER_GUIDE.md for credentials.",
+  "mcpServers": {
+    "github": {
+      "_comment": "Official GitHub MCP. Use for PRs, issues, Actions runs. Auth via GITHUB_PERSONAL_ACCESS_TOKEN.",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github"],
+      "env": {
+        "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_PERSONAL_ACCESS_TOKEN}"
+      }
+    },
+    "filesystem": {
+      "_comment": "Filesystem MCP scoped to this repo.",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "${workspaceFolder}"
+      ]
+    },
+    "gcp-docs": {
+      "_comment": "Fetch-based MCP for cloud.google.com docs. Used by the gcp-research skill.",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-fetch"],
+      "env": {
+        "FETCH_ALLOWED_DOMAINS": "cloud.google.com,googleapis.com,googleapis.dev"
+      }
+    },
+    "gcp-cli": {
+      "_comment": "Optional: wraps gcloud / bq / gsutil. Requires the developer to have already run `gcloud auth login`. Disable in .claude/settings.local.json if you don't want shell access.",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-gcp"]
+    },
+    "excalidraw": {
+      "_comment": "Optional: lets the gcp-architect agent push diagrams to a hosted Excalidraw room. Falls back to writing .excalidraw JSON files locally if disabled.",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-excalidraw"],
+      "env": {
+        "EXCALIDRAW_API_URL": "${EXCALIDRAW_API_URL}"
+      }
+    }
+  }
+}

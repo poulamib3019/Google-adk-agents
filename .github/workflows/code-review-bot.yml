@@ -1,0 +1,46 @@
+name: code-review-bot
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write   # to post review comments
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute diff
+        id: diff
+        run: |
+          base="${{ github.event.pull_request.base.sha }}"
+          head="${{ github.event.pull_request.head.sha }}"
+          git diff --unified=3 "$base" "$head" > /tmp/diff.patch
+          echo "files=$(git diff --name-only $base $head | wc -l)" >> "$GITHUB_OUTPUT"
+
+      - name: Run Claude code review
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [[ -z "$ANTHROPIC_API_KEY" ]]; then
+            echo "::warning::ANTHROPIC_API_KEY not set; skipping review."
+            exit 0
+          fi
+          npx -y @anthropic-ai/claude-code \
+            --print \
+            --agent gcp-code-reviewer \
+            "Review the diff at /tmp/diff.patch using the gcp-code-reviewer agent. Output strictly the review markdown described in its prompt." \
+            > /tmp/review.md
+
+      - name: Post review comment
+        if: hashFiles('/tmp/review.md') != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh pr comment ${{ github.event.pull_request.number }} --body-file /tmp/review.md

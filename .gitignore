@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.backup
+*.tfvars
+crash.log
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Secrets — NEVER commit
+*.json.key
+*-credentials.json
+gha-creds-*.json
+.env
+.env.local
+
+# Build artifacts
+dist/
+build/
+*.egg
+
+# Claude Code local overrides
+.claude/settings.local.json
