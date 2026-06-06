@@ -1,0 +1,123 @@
+name: deploy-gcp
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target GCP environment"
+        required: true
+        type: choice
+        options: [dev, staging, prod]
+      slug:
+        description: "Feature slug (must match plans/<slug>.md)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write     # required for OIDC -> WIF
+
+concurrency:
+  group: deploy-${{ github.event.inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify plan is approved
+        run: |
+          plan="plans/${{ github.event.inputs.slug }}.md"
+          if [[ ! -f "$plan" ]]; then
+            echo "::error::Missing $plan"; exit 1
+          fi
+          if ! grep -Eq '^\s*\*\*Status:\*\*\s*approved' "$plan" && ! grep -Eq '^\s*Status:\s*approved' "$plan"; then
+            echo "::error::$plan is not marked Status: approved"; exit 1
+          fi
+
+      - name: Verify architecture file exists
+        run: |
+          test -f "docs/architecture/${{ github.event.inputs.slug }}.excalidraw" \
+            || (echo "::error::Missing LLD"; exit 1)
+
+  deploy:
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: ${{ github.event.inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Show identity
+        run: gcloud auth list
+
+      # ----- BigQuery: archive previous SP versions then apply -----
+      - name: Deploy BigQuery stored procedures
+        if: hashFiles('infra/bigquery/**/*.sql') != ''
+        run: |
+          set -e
+          for f in $(find infra/bigquery -name 'sp_*.sql' -not -path '*/_archive/*'); do
+            echo "Applying $f"
+            bq query --use_legacy_sql=false --project_id="${{ secrets.GCP_PROJECT_ID }}" < "$f"
+          done
+
+      # ----- Cloud Run: build via gcloud builds submit, deploy via services replace -----
+      - name: Deploy Cloud Run services
+        if: hashFiles('src/**/Dockerfile') != ''
+        run: |
+          set -e
+          for svc_dir in $(find src -name Dockerfile -exec dirname {} \;); do
+            svc=$(basename "$svc_dir")
+            img="${{ secrets.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/cr/$svc:${{ github.sha }}"
+            gcloud builds submit "$svc_dir" --tag "$img" --project "${{ secrets.GCP_PROJECT_ID }}"
+            sed "s|REGION-docker.pkg.dev/PROJECT/REPO/$svc:TAG|$img|; s|PROJECT|${{ secrets.GCP_PROJECT_ID }}|g" \
+              "$svc_dir/service.yaml" > /tmp/$svc.yaml
+            gcloud run services replace /tmp/$svc.yaml --region="${{ secrets.GCP_REGION }}"
+          done
+
+      # ----- Workflows -----
+      - name: Deploy Workflows
+        if: hashFiles('infra/workflows/**/workflow.yaml') != ''
+        run: |
+          set -e
+          for wf in $(find infra/workflows -name workflow.yaml); do
+            name=$(basename $(dirname "$wf"))
+            gcloud workflows deploy "$name" --source="$wf" \
+              --location="${{ secrets.GCP_REGION }}" --project="${{ secrets.GCP_PROJECT_ID }}"
+          done
+
+      # ----- Terraform-managed infra (GCS, Pub/Sub, Scheduler) -----
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.0
+
+      - name: Terraform apply
+        if: hashFiles('infra/**/*.tf') != ''
+        run: |
+          set -e
+          for d in $(find infra -name '*.tf' -exec dirname {} \; | sort -u); do
+            echo "Terraform in $d"
+            (cd "$d" && terraform init -input=false && terraform apply -auto-approve -input=false \
+              -var="project_id=${{ secrets.GCP_PROJECT_ID }}" \
+              -var="region=${{ secrets.GCP_REGION }}")
+          done
+
+      # ----- K8s -----
+      - name: Deploy Kubernetes
+        if: hashFiles('infra/k8s/**/kustomization.yaml') != ''
+        run: |
+          set -e
+          gcloud container clusters get-credentials "${{ secrets.GKE_CLUSTER }}" \
+            --region="${{ secrets.GCP_REGION }}" --project="${{ secrets.GCP_PROJECT_ID }}"
+          for o in infra/k8s/*/overlays/${{ github.event.inputs.environment }}; do
+            kustomize build "$o" | kubectl apply -f -
+          done

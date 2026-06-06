@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git branch:*)",
+      "Bash(git show:*)",
+      "Bash(gh pr view:*)",
+      "Bash(gh pr list:*)",
+      "Bash(gh run view:*)",
+      "Bash(gh run list:*)",
+      "Bash(gh workflow list:*)",
+      "Bash(gcloud --version)",
+      "Bash(gcloud config list)",
+      "Bash(gcloud auth list)",
+      "Bash(bq --version)",
+      "Bash(bq ls:*)",
+      "Bash(gsutil --version)",
+      "Bash(gsutil ls:*)",
+      "Bash(kubectl version:*)",
+      "Bash(kubectl get:*)",
+      "Bash(terraform version)",
+      "Bash(terraform validate:*)",
+      "Bash(terraform fmt -check:*)",
+      "Bash(kustomize build:*)",
+      "Bash(kubeconform:*)",
+      "Bash(pytest:*)",
+      "Bash(python -m pytest:*)",
+      "Bash(python -c:*)",
+      "Bash(ctags:*)",
+      "Bash(jq:*)"
+    ],
+    "deny": [
+      "Bash(gcloud * deploy*)",
+      "Bash(gcloud auth activate-service-account:*)",
+      "Bash(gcloud iam service-accounts keys create:*)",
+      "Bash(terraform apply:*)",
+      "Bash(terraform destroy:*)",
+      "Bash(kubectl apply:*)",
+      "Bash(kubectl delete:*)",
+      "Bash(rm -rf:*)",
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python .claude/hooks/session_start.py"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python .claude/hooks/remind_workflow.py"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python .claude/hooks/enforce_workflow.py"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python .claude/hooks/remind_tests.py"
+          }
+        ]
+      }
+    ]
+  },
+  "env": {
+    "GCP_DEFAULT_REGION": "us-central1",
+    "PYTHONDONTWRITEBYTECODE": "1"
+  }
+}

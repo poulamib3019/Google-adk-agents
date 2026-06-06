@@ -1,0 +1,27 @@
+main:
+  params: [args]
+  steps:
+    - init:
+        assign:
+          - project: ${args.project}
+          - dataset: ${args.dataset}
+          - run_date: ${args.run_date}
+
+    - call_dedupe:
+        call: googleapis.bigquery.v2.jobs.query
+        args:
+          projectId: ${project}
+          body:
+            query: ${"CALL `" + project + "." + dataset + ".sp_dedupe_orders`(DATE '" + run_date + "')"}
+            useLegacySql: false
+        retry: ${http.default_retry}
+        result: bq_result
+
+    - emit_done:
+        call: googleapis.pubsub.v1.projects.topics.publish
+        args:
+          topic: ${"projects/" + project + "/topics/dedupe-done"}
+          body:
+            messages:
+              - data: ${base64.encode(json.encode({"rows": bq_result.totalRows, "date": run_date}))}
+        next: end
