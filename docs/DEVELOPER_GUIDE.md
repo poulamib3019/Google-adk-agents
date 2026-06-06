@@ -78,9 +78,11 @@ gh workflow run deploy-gcp.yml \
 
 Or from inside Claude: `/deploy-gcp dev <slug>`.
 
-## 5. Auto-commit on session end
+## 5. Auto-commit on session end (global hook)
 
-`.claude/hooks/auto_commit.py` runs at the end of every Claude Code session and commits any dirty working tree on your behalf. Safety rules — **the hook fails safe, it skips rather than mis-commit**:
+The auto-commit behavior is **global** — installed at `~/.claude/hooks/auto_commit.py` and registered in `~/.claude/settings.json`. It runs at the end of every Claude Code session in *any* git repo on this machine, not just this workspace.
+
+Safety rules — **the hook fails safe, it skips rather than mis-commit**:
 
 | Rule | Behavior |
 |---|---|
@@ -99,7 +101,7 @@ Disable per-session:
 CLAUDE_AUTO_COMMIT=0 claude
 ```
 
-Disable globally — comment out the `SessionEnd` block in `.claude/settings.json`.
+Disable globally — remove the `SessionEnd` block from `~/.claude/settings.json`.
 
 ## 6. Troubleshooting
 

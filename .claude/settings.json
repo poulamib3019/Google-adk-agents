@@ -89,17 +89,6 @@
           }
         ]
       }
-    ],
-    "SessionEnd": [
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python .claude/hooks/auto_commit.py"
-          }
-        ]
-      }
     ]
   },
   "env": {
