@@ -78,7 +78,30 @@ gh workflow run deploy-gcp.yml \
 
 Or from inside Claude: `/deploy-gcp dev <slug>`.
 
-## 5. Troubleshooting
+## 5. Auto-commit on session end
+
+`.claude/hooks/auto_commit.py` runs at the end of every Claude Code session and commits any dirty working tree on your behalf. Safety rules — **the hook fails safe, it skips rather than mis-commit**:
+
+| Rule | Behavior |
+|---|---|
+| Working tree clean | Skip silently. |
+| Branch is `main` or `master` | Skip — auto-commits go to feature branches only. Override with `CLAUDE_AUTO_COMMIT_DENY_BRANCHES=main,master,prod`. |
+| Any changed file is `.env` / `.env.local` | Skip. |
+| Any changed file contains a private key, GCP SA JSON, AWS key, GitHub PAT, or Anthropic key | Skip with a warning on stderr. |
+| `CLAUDE_AUTO_COMMIT=0` in the shell | Skip. |
+| Pre-commit hooks fail | Commit fails; nothing else happens. The hook **never** passes `--no-verify`. |
+
+It **does not push**. Pushing is a separate, intentional action (`/deploy-gcp <env>` or `git push` by hand).
+
+Disable per-session:
+
+```bash
+CLAUDE_AUTO_COMMIT=0 claude
+```
+
+Disable globally — comment out the `SessionEnd` block in `.claude/settings.json`.
+
+## 6. Troubleshooting
 
 | Symptom | Fix |
 |---|---|
